@@ -19,6 +19,7 @@ from sentinelx_core.executor import HandlerError
 from sentinelx_core.executor_engine import run_shell
 from sentinelx_core.jobs import BACKGROUND_TIMEOUT_MAX
 from sentinelx_core.policy import Policy
+from sentinelx_core.powershell_check import powershell_violation
 from sentinelx_core.segment_check import (
     UnparseableCommand,
     control_character,
@@ -261,6 +262,23 @@ def make_exec_handler(policy: Policy):
                     "allowed_commands": list(policy.allowed_commands),
                 },
             )
+
+        # On Windows the line must be ONE PowerShell command: the check above only
+        # looked at how it starts, so `allowed; Remove-Item x`, `allowed | ...`,
+        # `allowed $(...)` and a second line ran unchecked (sxrep_NSXFJR3SK0Y9,
+        # the GHSA-r2h3-76g7-m95x class). Applies in strict mode too.
+        if sys.platform == "win32":
+            violation = powershell_violation(command)
+            if violation is not None:
+                raise HandlerError(
+                    "command_not_allowed",
+                    f"On Windows, exec runs a single PowerShell command, and this line "
+                    f"contains {violation}, which would run or evaluate more than the "
+                    f"allowed command, so it was not run. Send one command per call, "
+                    f"or use script_run for a pipeline or several steps.",
+                    details={"command": command, "problem": violation,
+                             "allowed_commands": list(policy.allowed_commands)},
+                )
 
         # Every command in a chain answers for itself, not only what the string
         # starts with: `allowed; id`, `allowed $(id)` and an allowed command

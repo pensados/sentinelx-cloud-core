@@ -78,16 +78,18 @@ async def test_the_exec_handler_refuses_a_chain_and_names_the_command(monkeypatc
     assert e.value.details["missing_command"] == "id"
 
 
-async def test_windows_keeps_only_the_whole_word_check(monkeypatch):
+async def test_windows_refuses_a_pipeline_after_an_allowed_command(monkeypatch):
+    # 0.23.61: Windows had only the whole-word check, so this ran; a pipeline is
+    # now refused like any other second command (test_exec_windows_one_command.py).
+    from sentinelx_core.executor import HandlerError
     from sentinelx_core.handlers import exec as ex
     monkeypatch.setattr(ex.sys, "platform", "win32")
-    seen = {}
 
     async def fake_run(cmd, timeout, **_kw):
-        seen["cmd"] = cmd
-        return {"output": "", "returncode": 0}
+        raise AssertionError("must not run")
 
     monkeypatch.setattr(ex, "run_shell", fake_run)
     handler = ex.make_exec_handler(Policy(allowed_commands=("Get-Process",)))
-    await handler({"command": "Get-Process | Select-Object -First 3"})
-    assert seen["cmd"].startswith("Get-Process")
+    with pytest.raises(HandlerError) as e:
+        await handler({"command": "Get-Process | Select-Object -First 3"})
+    assert e.value.code == "command_not_allowed" and "script_run" in str(e.value)

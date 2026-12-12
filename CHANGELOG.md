@@ -3,6 +3,24 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.61 - On Windows, exec runs one PowerShell command and nothing more - 2026-12-12
+
+- On Windows the strict-mode exec check only compared the first word of the line with allowed_commands, so
+  an allowed command could carry more PowerShell after it (a pipeline, a second statement after ';', or an
+  expression evaluated inside an argument), and that part ran without being checked (sxrep_NSXFJR3SK0Y9).
+  exec now refuses, before running anything, a Windows line that contains a new line, an unquoted ';', '|',
+  '&' (other than a redirection such as 2>&1) or '(', a $(...) subexpression (also inside double quotes),
+  @(...), a hashtable @{...}, a braced ${...} variable, a provider variable ($C:x, $function:x) or a
+  member access on a variable ($x.y, $x[0]), or an unterminated quote. Quoted paths and a leading call
+  operator keep working, so an allowed entry such as & "C:\Program Files\KiCad\10.0\bin\kicad-cli.exe" is
+  unchanged. The refusal is command_not_allowed and points to script_run for pipelines and several steps.
+  Linux and macOS are unchanged; unrestricted mode is unchanged.
+- New module powershell_check.py (powershell_violation). tests/test_exec_windows_one_command.py covers
+  single commands that must pass, chains and expressions that must be refused, strict mode and POSIX
+  (57 tests); test_exec_chain_check's Windows case now expects the refusal. With the check removed from
+  the handler, 21 of them fail. The verdicts were cross-checked against PowerShell 5.1's own parser on a
+  Windows 11 host: every line the check allows parses as a single command with no subexpression.
+
 ## 0.23.60 - File times from read and list are UTC on Windows too - 2026-11-14
 
 - sentinel_read's modified_at and sentinel_list's mtime were built with time.strftime("%Y-%m-%dT%H:%M:%S%z",
