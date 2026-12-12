@@ -17,6 +17,16 @@ from sentinelx_core.powershell_check import powershell_violation
 KICAD = '& "C:\\Program Files\\KiCad\\10.0\\bin\\kicad-cli.exe"'
 
 SINGLE_COMMANDS = [
+    "Get-FileHash 'it''s a.txt'",
+    "Get-FileHash 'a<#b.txt'",
+    "Get-FileHash $$",
+    "Test-Connection ::1",
+    "Get-FileHash @params",
+    "Get-FileHash user@example.com",
+    "Get-FileHash a.txt 2>&1",
+    "Get-FileHash a.txt 2>&1 -Algorithm MD5",
+    "Get-FileHash -Path:'C:\\a b.txt'",
+    "Get-FileHash C:\\a.txt",
     "Get-FileHash a.txt",
     "Get-FileHash -Path 'C:\\a;b|c&(d)$(e)' -Algorithm SHA256",
     'Get-FileHash "C:\\Program Files\\x.txt"',
@@ -43,7 +53,7 @@ CHAINS = [
     ('Get-FileHash "$(Remove-Item x)"', "a $(...) subexpression"),
     ("Get-FileHash @(Remove-Item x)", "an @(...) subexpression"),
     ("Get-FileHash (Remove-Item x)", "a parenthesised expression"),
-    ("Get-FileHash [IO.File]::Delete('x')", "a parenthesised expression"),
+    ("Get-FileHash [IO.File]::Delete('x')", "a static member access"),
     ("Get-FileHash $ExecutionContext.InvokeCommand.InvokeScript('x')", "a member access on a variable"),
     ("Get-FileHash $x[0]", "a member access on a variable"),
     ("Get-FileHash \u2019x\u2019; Remove-Item y", "';'"),
@@ -52,6 +62,30 @@ CHAINS = [
     ("Get-FileHash $C:secret", "a provider variable"),
     ("Get-FileHash @{a=Remove-Item x}", "a hashtable @{...}"),
     (KICAD + " --version; Remove-Item x", "';'"),
+    # sx-review on 14064be: a quote inside a block comment hid what followed it.
+    ("Get-FileHash a.txt <#'#>; Remove-Item -Recurse C:\\x; <#'#>", "a block comment <#...#>"),
+    ("Get-FileHash a.txt <#'#> | Out-File C:\\x <#'#>", "a block comment <#...#>"),
+    ("Get-FileHash <#'#> $(Remove-Item C:\\x) <#'#>", "a block comment <#...#>"),
+    # After --% PowerShell stops honouring quotes, so the '|' below is real.
+    ("Get-FileHash --% ' | Remove-Item x #'", "the stop-parsing token --%"),
+    # Found by diffing the scanner against PowerShell 5.1's parser.
+    ("Get-FileHash $env:A$C:secret", "a provider variable"),
+    ('Get-FileHash "${C:\\secret.txt}"', "a braced ${...} variable"),
+    ('Get-FileHash "$C:secret"', "a provider variable"),
+    ("Get-FileHash ''::x", "a member access on a quoted string"),
+    ('Get-FileHash "x".Length', "a member access on a quoted string"),
+    ("Get-FileHash 'x'[0]", "a member access on a quoted string"),
+    ("Get-FileHash [Environment]::UserName", "a static member access"),
+    ("Get-FileHash $using:C:secret", "a provider variable"),
+    ("Get-FileHash $script:x::Member", "a provider variable"),
+    ("Get-FileHash ''@C:secret", "a provider variable"),
+    # PowerShell 5.1 reads :x'... as a label: the quote is not a quote, the ';' is real.
+    ("Get-FileHash :x'#0; Remove-Item x '", "a label-like :name word"),
+    ("Get-FileHash {x}.Length", "a member access on a script block"),
+    # In a -parameter name the backtick is part of the name, so the ';' is real.
+    ("Get-FileHash -Path`;Remove-Item x", "a backtick in a -parameter name"),
+    ("Get-FileHash \u2013Path`;Remove-Item x", "a backtick in a -parameter name"),
+    ("Get-FileHash \u2014\u2013% ' | Remove-Item x #'", "the stop-parsing token --%"),    ("Get-FileHash a.txt 2>&1:x'#0; Remove-Item x '", "'&'"),
 ]
 
 

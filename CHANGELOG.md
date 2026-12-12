@@ -3,6 +3,27 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.62 - Windows exec check: block comments, --%, labels and what PowerShell's parser showed - 2026-12-12
+
+- sx-review on 0.23.61 (14064be): the check did not know PowerShell's block comment <# ... #>. A quote
+  inside one (<#'#>) made the scanner open a string PowerShell never sees, so a ';', '|' or $(...) after
+  it was hidden and ran: `Get-FileHash a.txt <#'#>; Remove-Item x; <#'#>`. An unquoted <# is now refused.
+- The same class, found by running the scanner against PowerShell 5.1's own parser on a Windows 11 host:
+  random lines built from quotes, comments, operators, dashes and variables; every line the scanner
+  allowed was parsed by PowerShell and had to be one command with no subexpression, member access,
+  provider read or block comment. Now refused as well:
+  - the stop-parsing token --% (any mix of -, en dash, em dash), after which quotes are not quotes;
+  - a word starting with :name, which PowerShell 5.1 reads as a loop label without honouring quotes
+    (also glued to a redirection: 2>&1:x'...; a 2>&1 must now end its word);
+  - a backtick inside a -parameter name (-x`;y is two statements there; en and em dashes count as -);
+  - ${...} and provider variables inside double quotes ("${C:\x}", "$C:x"), which read files there too;
+  - a second variable glued to the first ($env:A$C:x was read as one scope-qualified name), more than
+    one qualifier ($using:C:x) and splatting a provider variable (@C:x);
+  - member access or indexing on a quoted string ('x'.Length, ''::Member), a type ([Environment]::Name)
+    or a script block ({x}.Length).
+  The last round, 120,000 allowed lines, had no line that PowerShell parses as more than the one command.
+- tests/test_exec_windows_one_command.py: the review's three payloads and one case per item above.
+
 ## 0.23.61 - On Windows, exec runs one PowerShell command and nothing more - 2026-12-12
 
 - On Windows the strict-mode exec check only compared the first word of the line with allowed_commands, so
