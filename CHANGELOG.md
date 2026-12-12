@@ -3,6 +3,21 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.64 - overwrite=false lands on another drive without hard links - 2026-12-12
+
+- A transfer_file to E:\ on a Windows laptop with overwrite=false moved all 212 MB and then failed with
+  "[WinError 1] Incorrect function", leaving nothing at the destination (sxrep_2EQYEQ4K3WG2). The
+  staging area was on C:, so the first hard link failed with EXDEV; the copy made on E: was then
+  hard-linked to its final name, and E: most likely has no hard links (FAT32, exFAT). That second link
+  had no fallback, so the copy was deleted. It now reserves the name with O_EXCL and replaces the
+  reservation, as the same-drive path already did: the file lands, and a file that appeared at the
+  destination in the meantime is still never overwritten (conflict). Affects transfer_file,
+  upload_complete and file_upload_link with overwrite=false. overwrite=true was never affected.
+- tests/test_upload_no_hard_links_other_drive.py (3): os.link fails across drives and then with EINVAL,
+  as Windows reports ERROR_INVALID_FUNCTION. With the old code the landing and conflict cases fail.
+  Verified on a real FAT32 loop mount on Linux, staging on ext4: before, "Operation not permitted" and an
+  empty directory; after, the file lands, and a second run with the file present returns conflict.
+
 ## 0.23.63 - Windows exec check: PowerShell's blanks, not Python's; no control characters - 2026-12-12
 
 - sx-review on 0.23.62 (a228133): the backtick-in-a-parameter rule found the word with str.isspace(),

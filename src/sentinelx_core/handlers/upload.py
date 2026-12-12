@@ -185,7 +185,16 @@ def _finalize_no_clobber(tmp: Path, dest: Path) -> None:
                 shutil.copyfile(tmp, part)
                 with open(part, "r+b") as fh:
                     os.fsync(fh.fileno())
-                os.link(part, dest)
+                try:
+                    os.link(part, dest)
+                except FileExistsError:
+                    raise
+                except OSError:
+                    # The other drive has no hard links either (FAT32, exFAT: Windows
+                    # says "[WinError 1] Incorrect function"). Reserve and replace, as
+                    # below. Without this the copy was deleted and nothing landed
+                    # (sxrep_2EQYEQ4K3WG2).
+                    _replace_reservation(part, dest)
             else:
                 # No hard links on this filesystem: reserve the name with O_EXCL, which
                 # fails if anything is there, then replace the reservation. exists()
