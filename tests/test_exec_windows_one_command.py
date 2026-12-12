@@ -25,6 +25,7 @@ SINGLE_COMMANDS = [
     "Get-FileHash user@example.com",
     "Get-FileHash a.txt 2>&1",
     "Get-FileHash a.txt 2>&1 -Algorithm MD5",
+    "Get-FileHash\ta.txt",
     "Get-FileHash -Path:'C:\\a b.txt'",
     "Get-FileHash C:\\a.txt",
     "Get-FileHash a.txt",
@@ -85,8 +86,25 @@ CHAINS = [
     # In a -parameter name the backtick is part of the name, so the ';' is real.
     ("Get-FileHash -Path`;Remove-Item x", "a backtick in a -parameter name"),
     ("Get-FileHash \u2013Path`;Remove-Item x", "a backtick in a -parameter name"),
-    ("Get-FileHash \u2014\u2013% ' | Remove-Item x #'", "the stop-parsing token --%"),    ("Get-FileHash a.txt 2>&1:x'#0; Remove-Item x '", "'&'"),
+    ("Get-FileHash \u2014\u2013% ' | Remove-Item x #'", "the stop-parsing token --%"),    ("Get-FileHash a.txt 2>&1:x'#0; Remove-Item x '", "'&'"),    # sx-review on a228133: U+001F is blank to Python but a name character to
+    # PowerShell, so it hid the -parameter from the backtick rule.
+    ("Get-FileHash -Path\x1f`;Get-Content C:\\secret", "a control character (U+001F)"),
+    ("Get-FileHash a.txt\x1c; Remove-Item x", "a control character (U+001C)"),
+    ("Get-FileHash a.txt\x85; Remove-Item x", "a control character (U+0085)"),
+    ("\x1fGet-FileHash a.txt", "a control character (U+001F)"),    # -? and U+1885 start a parameter name too, though str.isalpha() says no.
+    ("Get-FileHash -?`;Remove-Item x", "a backtick in a -parameter name"),
+    ("Get-FileHash -\u1885`;Remove-Item x", "a backtick in a -parameter name"),
 ]
+
+
+def test_word_boundaries_are_powershells_not_pythons():
+    from sentinelx_core import powershell_check as pc
+    # Blank to PowerShell 5.1 (measured), and nothing else.
+    assert "\x1f" not in pc._PS_SPACE and "\u200b" not in pc._PS_SPACE
+    assert {" ", "\t", "\xa0", "\u3000", "\u2028"} <= pc._PS_SPACE
+    # A no-break space really ends the word, so -Path does not reach the backtick.
+    assert powershell_violation("Get-FileHash -Path\xa0x`y") is None
+    assert powershell_violation("Get-FileHash -Path\u200b`;y") == "a backtick in a -parameter name"
 
 
 @pytest.mark.parametrize("command", SINGLE_COMMANDS)

@@ -37,11 +37,21 @@ quotes count as quotes, as PowerShell itself treats them.
 
 from __future__ import annotations
 
+import unicodedata
+
 _SINGLE = "'\u2018\u2019\u201a\u201b"
 _DOUBLE = '"\u201c\u201d\u201e'
 _NAME = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_:?")
 # $$, $? and $^ are whole names; a second $ starts a new variable ($env:A$C:x).
 _SPECIAL = "$?^"
+# What PowerShell 5.1's tokenizer treats as blank between words, measured on
+# Windows 11. Not str.isspace(): Python also counts U+001C-U+001F, which to
+# PowerShell are name characters (sx-review on a228133), so a word boundary
+# found with isspace() could end a word that PowerShell keeps going.
+_PS_SPACE = frozenset(
+    "\t\v\f \x85\xa0\u1680\u2028\u2029\u202f\u205f\u3000"
+    + "".join(chr(c) for c in range(0x2000, 0x200B))
+)
 # PowerShell takes the en dash, em dash and horizontal bar as a hyphen too.
 _DASHES = "-\u2013\u2014\u2015"
 # Characters that, before a ':', make it part of a word (-Path:x, C:\x, a::b).
@@ -72,13 +82,15 @@ def _variable_problem(s: str, j: int) -> tuple[str | None, int, str]:
 
 
 def _in_parameter_word(s: str, i: int) -> bool:
-    """Whether the word around s[i] (back to the last space) holds a -name."""
+    """Whether the word before s[i] (back to the last blank) may hold a -name."""
     j = i
-    while j > 0 and not s[j - 1].isspace():
+    while j > 0 and s[j - 1] not in _PS_SPACE:
         j -= 1
     word = s[j:i]
-    return any(word[k] in _DASHES and (word[k + 1].isalpha() or word[k + 1] == "_")
-               for k in range(len(word) - 1))
+    # Any dash with something after it: what may start a parameter name is
+    # wider than str.isalpha() (-?, and letters .NET and Python classify
+    # differently, such as U+1885), so do not try to tell.
+    return any(word[k] in _DASHES for k in range(len(word) - 1))
 
 
 def _member_after(s: str, i: int) -> bool:
@@ -88,10 +100,16 @@ def _member_after(s: str, i: int) -> bool:
 
 def powershell_violation(command: str) -> str | None:
     """The first construct that would run more than one command, or None."""
-    s = command.strip()
     for ch, what in (("\n", "a line break"), ("\r", "a line break"), ("\x00", "a NUL byte")):
-        if ch in s:
+        if ch in command:
             return what
+    # Any other control character (C0, DEL, C1) but tab: none belongs in one
+    # command line, and where PowerShell and this scanner disagree about them
+    # is where a check like this breaks.
+    for ch in command:
+        if ch != "\t" and unicodedata.category(ch) == "Cc":
+            return f"a control character (U+{ord(ch):04X})"
+    s = command.strip()
     n = len(s)
     i = 1 if s.startswith("&") and not s.startswith("&&") else 0
     quote: str | None = None  # "single" or "double"
@@ -155,7 +173,7 @@ def powershell_violation(command: str) -> str | None:
             # 2>&1, *>&1: a redirection into another stream, not a command. It
             # must end the word: glued to it, :x'... starts a label (see below).
             if not (i > 0 and s[i - 1] == ">" and i + 1 < n and s[i + 1].isdigit()
-                    and (i + 2 == n or s[i + 2].isspace())):
+                    and (i + 2 == n or s[i + 2] in _PS_SPACE)):
                 return "'&'"
         elif c == "(":
             return "a parenthesised expression"

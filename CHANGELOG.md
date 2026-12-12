@@ -3,6 +3,26 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.63 - Windows exec check: PowerShell's blanks, not Python's; no control characters - 2026-12-12
+
+- sx-review on 0.23.62 (a228133): the backtick-in-a-parameter rule found the word with str.isspace(),
+  which counts U+001C-U+001F as blank. To PowerShell they are name characters, so
+  `Get-FileHash -Path<U+001F>`;Get-Content x` hid -Path from the rule and ran the second command.
+- Word boundaries now use the set PowerShell 5.1's tokenizer treats as blank, measured on Windows 11
+  (tab, VT, FF, space, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F,
+  U+3000), for the parameter rule and for the end of a 2>&1.
+- A Windows exec line with any control character but tab (C0, DEL, C1) is refused before the scan:
+  none belongs in one command line, and they are where Python and PowerShell disagree.
+- The same sweep showed that -? and letters Python and .NET classify differently (U+1885, U+1886) also
+  start a parameter name, so a backtick is now refused in any word with a dash that has something after
+  it, without trying to tell what may start a name.
+- Checked against PowerShell's parser: every BMP code point placed where a blank, separator, dash,
+  quote, label, variable, parameter or comment opener would change the reading (330,848 lines the
+  scanner allows), and 120,000 random lines with Unicode blanks and control characters; none parses
+  as more than the one command.
+- tests: the review's payload, U+001C/U+0085 and a leading control character, -? and U+1885, and the
+  blank set itself.
+
 ## 0.23.62 - Windows exec check: block comments, --%, labels and what PowerShell's parser showed - 2026-12-12
 
 - sx-review on 0.23.61 (14064be): the check did not know PowerShell's block comment <# ... #>. A quote
