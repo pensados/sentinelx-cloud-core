@@ -3,6 +3,18 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.65 - pensa-safe-edit names permission errors instead of a traceback - 2026-12-18
+
+- A secret link on kamashiv-openclaw-01 failed with the hub's generic "the host's agent could not
+  write the file." (sxrep_MZ6CWPECMRRB), as did 246 secret writes on 67 hosts in 14 days. When the
+  agent's user could write the file but not its directory (the new content goes to a temporary file
+  next to it and is then renamed), or could not read the file, pensa-safe-edit ended in a bare
+  PermissionError traceback, with no ERROR[...] line for the hub to show. It now prints
+  ERROR[permission_denied] with the path and what access is needed, and any other OSError as
+  ERROR[io_error]. Never the content being written. Every edit benefits, not only secret links.
+- tests/test_safe_edit_permission_errors.py (3): a new file in a read-only directory, an existing file
+  in one, an unreadable file. All three fail on the old code.
+
 ## 0.23.64 - overwrite=false lands on another drive without hard links - 2026-12-12
 
 - A transfer_file to E:\ on a Windows laptop with overwrite=false moved all 212 MB and then failed with

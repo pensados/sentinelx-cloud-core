@@ -937,6 +937,24 @@ def _spec_from_args(args: argparse.Namespace) -> EditSpec:
     )
 
 
+def _os_error_line(exc: OSError) -> str:
+    """One ERROR[...] line for an OSError: its cause and path, nothing else."""
+    where = f": {exc.filename!r}" if getattr(exc, "filename", None) else ""
+    if isinstance(exc, PermissionError):
+        try:
+            import getpass
+            who = getpass.getuser()
+        except Exception:  # noqa: BLE001
+            who = "the agent's OS user"
+        return (
+            f"ERROR[permission_denied]: Permission denied{where}. The edit runs as {who}, which "
+            "needs write access to the file and to its directory (the new content is written "
+            "to a temporary file next to it and then renamed)."
+        )
+    reason = exc.strerror or type(exc).__name__
+    return f"ERROR[io_error]: {reason}{where}"
+
+
 def main() -> int:
     # Issue #26: apply_edit() COMMITS before the result is rendered, and
     # the rendered diff can carry characters the console encoding cannot
@@ -1032,6 +1050,13 @@ def main() -> int:
     except SafeEditError as exc:
         eprint(f"ERROR[{exc.code}]: {exc.message}")
         return _EXIT_FOR_CODE.get(exc.code, 1)
+    except OSError as exc:
+        # A Unix permission or I/O error used to end in a bare traceback, with no
+        # ERROR[...] line, so callers could only say the write failed: the hub's
+        # secret links answered a generic write_failed for ~15% of writes
+        # (sxrep_MZ6CWPECMRRB). Name the path and the cause, never the content.
+        eprint(_os_error_line(exc))
+        return 1
 
     # Issue #26 (belt and braces): the edit is already committed at this
     # point, so no rendering problem may be reported as a failed edit.
