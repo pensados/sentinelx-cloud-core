@@ -3,6 +3,14 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.67 - edit's validator refuses the agent's credential too - 2026-12-26
+
+- 0.23.66 made exec refuse command lines naming identity.json, but edit's custom validator, which
+  answers to the same rules as exec since 0.23.57, did not get the check. Its failure output comes
+  back to the caller, so `validator="cat /etc/sentinelx/identity.json /nonexistent"` on any rw file
+  returned the token while exec refused the same cat (found by sx-review on f232fdb). The validator
+  is now refused the same way, on edit and on the chunked edit_upload_complete, which share the check.
+
 ## 0.23.66 - exec refuses the agent's own credential file - 2026-12-25
 
 - A user found that file_ops does not bound exec: with `Get-Content` allowlisted (it is in the Windows

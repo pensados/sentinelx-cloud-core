@@ -70,3 +70,24 @@ def test_capabilities_state_that_file_ops_does_not_bound_exec():
 
     from sentinelx_core.handlers import basic
     assert "not the path arguments of allowed exec commands" in inspect.getsource(basic)
+
+
+# --- edit's validator answers to the same rule (sx-review on f232fdb) -------------
+
+@pytest.mark.parametrize("sudo", [False, True])
+@pytest.mark.parametrize("strict", [False, True])
+def test_the_edit_validator_cannot_name_the_credential(sudo, strict):
+    from sentinelx_core.handlers.edit import _check_validator
+
+    policy = Policy(allowed_commands=("cat", "sudo cat"), exec_strict=strict)
+    with pytest.raises(HandlerError) as e:
+        _check_validator(policy, {"validator": "cat /etc/sentinelx/identity.json /nonexistent",
+                                  "sudo": sudo})
+    assert e.value.code == "validator_not_allowed"
+    assert "credential" in str(e.value)
+
+
+def test_an_ordinary_validator_still_passes():
+    from sentinelx_core.handlers.edit import _check_validator
+
+    _check_validator(Policy(allowed_commands=("cat",)), {"validator": "cat /etc/hosts"})

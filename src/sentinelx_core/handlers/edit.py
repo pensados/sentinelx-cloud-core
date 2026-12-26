@@ -208,6 +208,20 @@ def _check_validator(policy: Policy, payload: dict[str, Any]) -> None:
         )
     if policy.effective_exec_mode == "unrestricted":
         return
+    # Same refusal as exec (0.23.66): the validator's failure output comes back to
+    # the caller, so `validator="cat .../identity.json /nonexistent"` returned the
+    # agent's token while exec refused the same cat (sx-review on f232fdb).
+    from sentinelx_core.handlers.exec import names_agent_credential
+
+    credential = names_agent_credential(validator)
+    if credential is not None:
+        raise HandlerError(
+            "validator_not_allowed",
+            f"This validator names {credential}, the agent's own credential, so it "
+            "was not run and nothing was written: the token inside lets anyone who "
+            "has it act as this host.",
+            details={"validator": validator, "protected_file": credential},
+        )
     # A sudo edit starts the helper, and with it the validator, as root. exec
     # runs a command as root only when allowed_commands covers `sudo <command>`,
     # so the validator answers for the same string (sx-review on 2bf6aa9:
