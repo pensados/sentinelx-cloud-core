@@ -3,6 +3,17 @@
 Notable changes to `sentinelx-cloud-core`. Human-readable, date-stamped
 entries; releases before 0.3.0 predate this file — see the git history.
 
+## 0.23.66 - exec refuses the agent's own credential file - 2026-12-25
+
+- A user found that file_ops does not bound exec: with `Get-Content` allowlisted (it is in the Windows
+  example config) the agent returned `C:\ProgramData\SentinelX\config.yaml` while `read` refused it.
+  The same reached identity.json, the token that lets anyone who has it connect as this host; on Linux
+  `cat` is in the example allowlist and the file belongs to the agent's own user. In allowlist and
+  strict mode exec now refuses any command line naming identity.json or identity.rotated.json, with
+  a plain reason. Unrestricted mode and script_run are unchanged.
+- Capabilities states the limit in `file_ops.scope`: the paths bound the file tools, not the path
+  arguments of allowed exec commands. THREAT_MODEL 4.1 says the same.
+
 ## 0.23.65 - pensa-safe-edit names permission errors instead of a traceback - 2026-12-18
 
 - A secret link on kamashiv-openclaw-01 failed with the hub's generic "the host's agent could not

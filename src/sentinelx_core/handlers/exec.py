@@ -122,6 +122,29 @@ def _classify_rejection(command: str) -> tuple[str, str]:
     )
 
 
+# The agent's own credential. identity.json (and the rotated copy) hold the token
+# that lets anyone who has it connect as this host: receive the operations meant
+# for it, secret-link values included, and answer them. The agent must be able to
+# read the file, and exec runs as the agent's user, so file permissions cannot
+# keep it out of a command's reach: `cat /etc/sentinelx/identity.json` (Linux, a
+# default-allowlisted reader) or `Get-Content ...\identity.json` (Windows,
+# LocalSystem) returned it to the client. Refused by name in allowlist and strict
+# mode. Like the rest of the allowlist this is a guardrail against a mistaken or
+# misled assistant, not a sandbox: a deliberate glob still gets past it, and
+# unrestricted mode and script_run are not covered (THREAT_MODEL 4.1).
+CREDENTIAL_FILE_NAMES = ("identity.json", "identity.rotated.json")
+
+
+def names_agent_credential(command: str) -> str | None:
+    """The credential file name this command mentions, or None. Case-insensitive:
+    Windows paths are."""
+    low = command.lower()
+    for name in CREDENTIAL_FILE_NAMES:
+        if name in low:
+            return name
+    return None
+
+
 # Allowlist mode runs the chain after this prelude (0.23.41). The chain check can't
 # model every way bash changes its own state: Jan found assignment words, for/read
 # targets and printf -v (sxrep_NBEA83P4PV36), and any of them could point an allowed
@@ -166,6 +189,16 @@ def make_exec_handler(policy: Policy):
         # the audit log, not allowed_commands.
         if policy.effective_exec_mode == "unrestricted":
             return await run_shell(command, timeout=timeout)
+
+        credential = names_agent_credential(command)
+        if credential is not None:
+            raise HandlerError(
+                "command_not_allowed",
+                f"this command names {credential}, the agent's own credential. "
+                "exec does not touch it on this host: the token inside lets "
+                "anyone who has it act as this host.",
+                details={"command": command, "protected_file": credential},
+            )
 
         # Deny-all is deny-all. With an empty allowed_commands under allowlist or
         # strict mode, no exec command runs -- not even a chain built only of the

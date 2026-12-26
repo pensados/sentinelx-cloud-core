@@ -260,6 +260,14 @@ def make_capabilities_handler(
                     for e in policy.file_ops_paths
                     if e.access == "rw"
                 ],
+                # What these paths bound, stated where an auditor reads them:
+                # the file tools only. An allowlisted exec command that takes a
+                # path (cat, grep, Get-Content, Get-ChildItem...) reads wherever
+                # the agent's OS user can, whatever is listed here.
+                "scope": (
+                    "bounds read, list, search, edit and the file tools; "
+                    "not the path arguments of allowed exec commands"
+                ),
                 "max_read_bytes": policy.file_ops_max_read_bytes,
                 "max_list_entries": policy.file_ops_max_list_entries,
                 "max_search_results": policy.file_ops_max_search_results,
